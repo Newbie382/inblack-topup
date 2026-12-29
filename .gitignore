@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Env & Secrets (กันทุกไฟล์ยกเว้น .env.example)
+.env*
+!.env.example
+
+# Next.js / Build
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Testing (Coverage & Playwright)
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

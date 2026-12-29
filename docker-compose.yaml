@@ -1,0 +1,166 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: on-failure
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-inblack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inblack_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-inblack_db}
+    volumes:
+      - ./infra/db:/docker-entrypoint-initdb.d
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-inblack} -d ${POSTGRES_DB:-inblack_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: on-failure
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: on-failure
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  mock-pay:
+    build: ./apps/mock-pay
+    restart: on-failure
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      WEBHOOK_TARGET_URL: ${WEBHOOK_TARGET_URL:-http://proxy/api/v1/webhooks/payment}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_test_inblackm_2026}
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost}
+      MOCK_PAY_DATA_FILE: /data/mock-pay-state.json
+    volumes:
+      - mock_pay_data:/data
+    ports:
+      - "4001:4001"
+
+  mock-game:
+    build: ./apps/mock-game
+    restart: on-failure
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      FAIL_RATE: ${FAIL_RATE:-0.0}
+      TIMEOUT_RATE: ${TIMEOUT_RATE:-0.0}
+      SUCCESS_BUT_TIMEOUT_RATE: ${SUCCESS_BUT_TIMEOUT_RATE:-0.0}
+      LATENCY_MS: ${LATENCY_MS:-50}
+      MOCK_GAME_DATA_FILE: /data/mock-game-state.json
+    volumes:
+      - mock_game_data:/data
+    ports:
+      - "4002:4002"
+
+  api-1:
+    build: ./apps/api
+    restart: on-failure
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://inblack:inblack_pass@postgres:5432/inblack_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      ORDER_TTL_SECONDS: ${ORDER_TTL_SECONDS:-900}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_test_inblackm_2026}
+      MOCK_PAY_URL: ${MOCK_PAY_URL:-http://mock-pay:4001}
+      MOCK_PAY_PUBLIC_URL: ${MOCK_PAY_PUBLIC_URL:-http://localhost:4001}
+      MOCK_GAME_URL: ${MOCK_GAME_URL:-http://mock-game:4002}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      JWT_SECRET: ${JWT_SECRET:-dev_only_change_in_prod}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  api-2:
+    build: ./apps/api
+    restart: on-failure
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://inblack:inblack_pass@postgres:5432/inblack_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      ORDER_TTL_SECONDS: ${ORDER_TTL_SECONDS:-900}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_test_inblackm_2026}
+      MOCK_PAY_URL: ${MOCK_PAY_URL:-http://mock-pay:4001}
+      MOCK_PAY_PUBLIC_URL: ${MOCK_PAY_PUBLIC_URL:-http://localhost:4001}
+      MOCK_GAME_URL: ${MOCK_GAME_URL:-http://mock-game:4002}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      JWT_SECRET: ${JWT_SECRET:-dev_only_change_in_prod}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: ./apps/worker
+    restart: on-failure
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://inblack:inblack_pass@postgres:5432/inblack_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      MOCK_GAME_URL: ${MOCK_GAME_URL:-http://mock-game:4002}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      EXPIRY_POLL_MS: ${EXPIRY_POLL_MS:-2000}
+      STUCK_POLL_MS: ${STUCK_POLL_MS:-20000}
+      STUCK_THRESHOLD_SECONDS: ${STUCK_THRESHOLD_SECONDS:-60}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: ./apps/web
+    restart: on-failure
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      INTERNAL_API_URL: http://proxy
+      NEXT_PUBLIC_API_URL: http://localhost
+    depends_on:
+      - api-1
+      - api-2
+
+  proxy:
+    image: nginx:alpine
+    restart: on-failure
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-1
+      - api-2
+
+volumes:
+  postgres_data:
+  redis_data:
+  mock_game_data:
+  mock_pay_data:
