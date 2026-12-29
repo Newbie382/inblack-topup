@@ -1,0 +1,344 @@
+openapi: 3.1.0
+info:
+  title: InBlack Top-Up Platform API
+  version: 1.0.0
+  description: REST API for InBlackM game top-up platform (all monetary values are integer satang).
+servers:
+  - url: http://localhost
+paths:
+  /api/v1/products:
+    get:
+      summary: List active products
+      responses:
+        "200":
+          description: Product catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+  /api/v1/products/{slug}:
+    get:
+      summary: Get product by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/orders:
+    get:
+      summary: List authenticated customer orders
+      responses:
+        "200":
+          description: Customer orders
+        "401":
+          $ref: "#/components/responses/ProblemError"
+    post:
+      summary: Create top-up order (idempotent)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOrderResponse"
+        "400":
+          $ref: "#/components/responses/ProblemError"
+        "409":
+          $ref: "#/components/responses/ProblemError"
+        "422":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/orders/{id}:
+    get:
+      summary: Get order detail (owner or admin only; 404 otherwise)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: "^ORD-\\d{13}-\\d{3}$" }
+      responses:
+        "200":
+          description: Order detail
+        "404":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/orders/track:
+    post:
+      summary: Guest order tracking (rate limited, anti-enumeration)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, email]
+              properties:
+                order_id: { type: string, pattern: "^ORD-\\d{13}-\\d{3}$" }
+                email: { type: string, format: email }
+      responses:
+        "200":
+          description: Order tracking info with timeline and SSE stream token
+        "404":
+          $ref: "#/components/responses/ProblemError"
+        "429":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/orders/{id}/events:
+    get:
+      summary: Server-Sent Events (SSE) order status stream
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /api/v1/webhooks/payment:
+    post:
+      summary: Receive payment provider webhook (HMAC-SHA256 verified over raw body)
+      parameters:
+        - name: X-IBM-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, type, order_id, amount_satang, currency, occurred_at]
+              properties:
+                event_id: { type: string }
+                type: { type: string, enum: [payment.succeeded, payment.failed, payment.refunded] }
+                order_id: { type: string }
+                amount_satang: { type: integer, minimum: 0 }
+                currency: { type: string, enum: [THB] }
+                occurred_at: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Webhook processed
+        "401":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/auth/otp/request:
+    post:
+      summary: Request 6-digit login OTP via email (Mailpit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200":
+          description: OTP sent
+        "429":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/auth/otp/verify:
+    post:
+      summary: Verify OTP and set httpOnly session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, pattern: "^\\d{6}$" }
+      responses:
+        "200":
+          description: Authenticated
+        "401":
+          $ref: "#/components/responses/ProblemError"
+        "429":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/admin/orders:
+    get:
+      summary: List orders with cursor pagination and filters
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated orders
+  /api/v1/admin/orders/{id}/refund:
+    post:
+      summary: Full or partial refund (finance/superadmin, idempotent)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_satang]
+              properties:
+                amount_satang: { type: integer, minimum: 1 }
+                reason: { type: string }
+      responses:
+        "200":
+          description: Refund recorded
+        "409":
+          $ref: "#/components/responses/ProblemError"
+  /api/v1/admin/orders/{id}/retry-fulfillment:
+    post:
+      summary: Re-enqueue failed fulfillment (support+)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Order queued again
+  /api/v1/admin/audit-logs:
+    get:
+      summary: List admin audit logs
+      responses:
+        "200":
+          description: Audit log entries
+  /api/v1/admin/reconciliation:
+    post:
+      summary: Upload settlement CSV and detect discrepancies (finance+)
+      responses:
+        "200":
+          description: Reconciliation report
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: OK
+  /readyz:
+    get:
+      summary: Readiness probe (503 if PostgreSQL or Redis is unavailable)
+      responses:
+        "200":
+          description: Ready
+        "503":
+          description: Not ready
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: Prometheus text exposition format
+  /api/v1/_test/reset:
+    post:
+      summary: Reset DB and seed data (only active when APP_ENV=test, 404 otherwise)
+      responses:
+        "200":
+          description: Reset complete
+        "404":
+          description: Disabled outside test environment
+components:
+  schemas:
+    Product:
+      type: object
+      required: [sku, slug, name, price_satang]
+      properties:
+        sku: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        price_satang: { type: integer, minimum: 0 }
+        stock: { type: ["integer", "null"] }
+        max_per_order: { type: ["integer", "null"] }
+        max_per_email: { type: ["integer", "null"] }
+    CreateOrderRequest:
+      type: object
+      required: [email, game_uid, payment_method, items]
+      properties:
+        email: { type: string, format: email }
+        game_uid: { type: string }
+        payment_method: { type: string, enum: [PROMPTPAY, TRUEMONEY, CARD] }
+        voucher_code: { type: string }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sku, qty]
+            properties:
+              sku: { type: string }
+              qty: { type: integer, minimum: 1 }
+    CreateOrderResponse:
+      type: object
+      required: [id, status, subtotal_satang, discount_satang, net_satang, fee_satang, total_satang, vat_satang, expires_at, payment_url]
+      properties:
+        id: { type: string }
+        status: { type: string }
+        subtotal_satang: { type: integer }
+        discount_satang: { type: integer }
+        net_satang: { type: integer }
+        fee_satang: { type: integer }
+        total_satang: { type: integer }
+        vat_satang: { type: integer }
+        expires_at: { type: string, format: date-time }
+        payment_url: { type: string }
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        instance: { type: string }
+  responses:
+    ProblemError:
+      description: RFC 9457 Problem Details error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
