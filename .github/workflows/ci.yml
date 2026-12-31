@@ -15,16 +15,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install & Lint Web
+      - name: Install Web dependencies
         working-directory: apps/web
-        run: |
-          npm ci
-          npm run lint
-      - name: Install & Lint API (if configured)
-        run: |
-          if [ -f apps/api/package.json ] && node -e "const p=require('./apps/api/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
-            cd apps/api && npm ci && npm run lint
-          fi
+        run: npm ci
+      - name: Run lint via Makefile
+        run: make lint
 
   typecheck:
     name: 2. Typecheck
@@ -35,16 +30,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install & Typecheck Web
+      - name: Install Web dependencies
         working-directory: apps/web
-        run: |
-          npm ci
-          npm run typecheck
-      - name: Install & Typecheck API (if configured)
-        run: |
-          if [ -f apps/api/package.json ] && node -e "const p=require('./apps/api/package.json'); process.exit(p.scripts && p.scripts.typecheck ? 0 : 1)"; then
-            cd apps/api && npm ci && npm run typecheck
-          fi
+        run: npm ci
+      - name: Install API dependencies
+        working-directory: apps/api
+        run: npm ci
+      - name: Run typecheck via Makefile
+        run: make typecheck
 
   unit:
     name: 3. Unit Tests
@@ -55,16 +48,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run Unit Tests
-        run: |
-          if [ -f apps/api/package.json ] && node -e "const p=require('./apps/api/package.json'); process.exit(p.scripts && p.scripts['test:unit'] ? 0 : 1)"; then
-            cd apps/api && npm ci && npm run test:unit
-          elif [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:unit'] ? 0 : 1)"; then
-            npm ci && npm run test:unit
-          else
-            echo "Warning: configure test:unit script in package.json"
-            exit 1
-          fi
+      - name: Install test dependencies
+        working-directory: tests
+        run: npm ci
+      - name: Run unit tests via Makefile
+        run: make test-unit
 
   integration:
     name: 4. Integration, Concurrency & Contract Tests
@@ -75,25 +63,36 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Boot Infrastructure (PostgreSQL & Redis)
+      - name: Prepare .env and start stack
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
-          docker compose up -d postgres redis
-          for i in $(seq 1 30); do
-            if docker compose ps --status running | grep -q postgres && docker compose ps --status running | grep -q redis; then
-              break
-            fi
-            sleep 2
-          done
-      - name: Run Integration / Concurrency / Contract Tests
+          docker compose up --build -d
+      - name: Wait for API readiness
         run: |
-          if [ -f apps/api/package.json ]; then
-            cd apps/api && npm ci
-            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:integration'] ? 0 : 1)"; then npm run test:integration; fi
-            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:concurrency'] ? 0 : 1)"; then npm run test:concurrency; fi
-            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:contract'] ? 0 : 1)"; then npm run test:contract; fi
-          fi
-      - name: Teardown
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost/readyz > /dev/null; then
+              echo "Stack is ready."
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose ps
+          docker compose logs --tail=120
+          exit 1
+      - name: Install test dependencies
+        working-directory: tests
+        run: npm ci
+      - name: Run integration, concurrency, and contract tests
+        run: |
+          make test-integration
+          make test-concurrency
+          make test-contract
+      - name: Dump Docker logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=150
+      - name: Teardown stack
         if: always()
         run: docker compose down -v
 
@@ -106,38 +105,37 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Start Full Stack with docker compose
+      - name: Prepare .env and start stack
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
           docker compose up --build -d
-      - name: Wait for Ready Endpoints
+      - name: Wait for API and web readiness
         run: |
           for i in $(seq 1 60); do
             if curl -sf http://localhost/readyz > /dev/null && curl -sf http://localhost/th > /dev/null; then
-              echo "Stack is ready!"
+              echo "Full stack is ready."
               exit 0
             fi
             sleep 3
           done
           docker compose ps
-          docker compose logs --tail=100
+          docker compose logs --tail=120
           exit 1
-      - name: Install & Run Playwright E2E
+      - name: Install Playwright E2E dependencies and Chromium
         working-directory: tests/e2e
-        env:
-          E2E_BASE_URL: http://localhost
-          E2E_FINANCE_EMAIL: ${{ vars.E2E_FINANCE_EMAIL || 'finance@inblack.local' }}
-          E2E_FINANCE_PASSWORD: ${{ vars.E2E_FINANCE_PASSWORD || 'Finance@1234' }}
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npm test
-      - name: Dump Logs on Failure
+      - name: Run Playwright E2E via Makefile
+        env:
+          E2E_BASE_URL: http://localhost
+        run: make test-e2e
+      - name: Dump Docker logs on failure
         if: failure()
         run: |
           docker compose ps
           docker compose logs --tail=150
-      - name: Teardown Stack
+      - name: Teardown stack
         if: always()
         run: docker compose down -v
 
@@ -147,7 +145,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build All Service Images
+      - name: Prepare .env and build all Docker images
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
           docker compose build

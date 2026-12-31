@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { or } from 'ajv';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost';
 const FINANCE_EMAIL = process.env.E2E_FINANCE_EMAIL || 'finance@inblack.local';
