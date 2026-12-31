@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost';
-const FINANCE_EMAIL = process.env.E2E_FINANCE_EMAIL || 'finance@inblack.local';
+const FINANCE_EMAIL = process.env.E2E_FINANCE_EMAIL || 'finance@inblackm.local';
 const FINANCE_PASSWORD = process.env.E2E_FINANCE_PASSWORD || 'Password123!';
 
 test.describe('InBlack Top-Up Platform — Core E2E & Guardrails', () => {
