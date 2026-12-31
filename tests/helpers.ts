@@ -10,11 +10,26 @@ export const DB_URL =
   'postgres://inblack:inblack_pass@localhost:5433/inblack_db';
 
 export async function resetTestEnv(): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/v1/_test/reset`, { method: 'POST' });
-  if (res.status !== 200) {
-    const body = await res.text();
-    throw new Error(`/_test/reset failed (${res.status}): ${body}. Ensure APP_ENV=test is enabled.`);
+  let lastStatus = 0;
+  let lastBody = '';
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await fetch(`${API_BASE}/api/v1/_test/reset`, { method: 'POST' });
+    if (res.status === 200) return;
+
+    lastStatus = res.status;
+    lastBody = await res.text();
+
+    if (res.status === 404) {
+      throw new Error(`/_test/reset failed (404): ${lastBody}. Ensure APP_ENV=test is enabled.`);
+    }
+    if (res.status < 500 || attempt === 3) {
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 250 * attempt));
   }
+
+  throw new Error(`/_test/reset failed (${lastStatus}): ${lastBody}`);
 }
 
 export function signWebhook(rawBody: string, timestampSec = Math.floor(Date.now() / 1000)): string {

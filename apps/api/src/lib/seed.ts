@@ -1,17 +1,19 @@
 import { PoolClient } from 'pg';
 
 export async function resetAndSeedDatabase(client: PoolClient): Promise<void> {
+  await client.query(`SET LOCAL lock_timeout = '2000ms'`);
+
   await client.query(`
     TRUNCATE TABLE
-      order_events,
+      orders,
+      products,
+      vouchers,
       order_items,
+      order_events,
       fulfillments,
       processed_webhooks,
       idempotency_keys,
       audit_logs,
-      orders,
-      vouchers,
-      products,
       admin_users
     RESTART IDENTITY CASCADE;
   `);

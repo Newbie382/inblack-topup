@@ -178,6 +178,36 @@ systemRouter.get('/metrics', async (req: Request, res: Response) => {
   }
 });
 
+const RETRYABLE_PG_CODES = new Set(['40P01', '55P03', '40001']);
+
+async function runResetTransactionWithRetry(requestId: string, maxAttempts = 5): Promise<void> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await withTransaction(async (txClient) => {
+        await resetAndSeedDatabase(txClient);
+      });
+      return;
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string; message?: string };
+      const isRetryable = typeof pgErr?.code === 'string' && RETRYABLE_PG_CODES.has(pgErr.code);
+
+      logJson('warn', {
+        service: 'api',
+        request_id: requestId,
+        event: 'test_reset_db_attempt_failed',
+        attempt,
+        pg_code: pgErr?.code ?? 'unknown',
+        error: pgErr?.message ?? String(err),
+      });
+
+      if (!isRetryable || attempt === maxAttempts) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+    }
+  }
+}
+
 systemRouter.post('/api/v1/_test/reset', async (req: Request, res: Response, next: NextFunction) => {
   if (process.env.APP_ENV !== 'test') {
     res.status(404).type('application/problem+json').json({
@@ -193,9 +223,10 @@ systemRouter.post('/api/v1/_test/reset', async (req: Request, res: Response, nex
 
   const reqId = asString(req.headers['x-request-id']);
   try {
-    await withTransaction(async (txClient) => {
-      await resetAndSeedDatabase(txClient);
-    });
+    // หยุด webhook retry ที่อาจค้างจากเคสก่อนหน้า ก่อนเริ่ม TRUNCATE ตารางหลัก
+    await resetMockService(process.env.MOCK_PAY_URL || 'http://mock-pay:4001', 'mock-pay', reqId);
+
+    await runResetTransactionWithRetry(reqId);
     await redis.flushdb();
 
     const [gameStatus, payStatus] = await Promise.all([
