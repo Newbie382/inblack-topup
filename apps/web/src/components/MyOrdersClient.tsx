@@ -24,6 +24,8 @@ interface OtpVerifyResponse {
   email?: string;
 }
 
+const CUSTOMER_SESSION_KEY = 'inblack_customer_session';
+
 const ACTIVE_STATUSES = new Set([
   'PENDING_PAYMENT',
   'PAID',
@@ -31,6 +33,20 @@ const ACTIVE_STATUSES = new Set([
   'IN_PROGRESS',
   'NEEDS_REVIEW',
 ]);
+
+function hasCustomerSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.sessionStorage.getItem(CUSTOMER_SESSION_KEY) === '1';
+}
+
+function setCustomerSessionHint(active: boolean): void {
+  if (typeof window === 'undefined') return;
+  if (active) {
+    window.sessionStorage.setItem(CUSTOMER_SESSION_KEY, '1');
+  } else {
+    window.sessionStorage.removeItem(CUSTOMER_SESSION_KEY);
+  }
+}
 
 function normalizeOrders(data: OrdersListResponse): CustomerOrder[] {
   if (Array.isArray(data)) return data;
@@ -64,8 +80,11 @@ export function MyOrdersClient({ locale }: { locale: Locale }) {
       const res = await apiFetch<OrdersListResponse>('/api/v1/orders');
       setOrders(normalizeOrders(res));
       setAuthenticated(true);
+      setCustomerSessionHint(true);
       return true;
     } catch {
+      setCustomerSessionHint(false);
+      saveCsrfToken(undefined);
       setAuthenticated(false);
       setOrders([]);
       return false;
@@ -73,6 +92,12 @@ export function MyOrdersClient({ locale }: { locale: Locale }) {
   };
 
   useEffect(() => {
+    if (!hasCustomerSessionHint()) {
+      setAuthenticated(false);
+      setCheckingSession(false);
+      return;
+    }
+
     let mounted = true;
     const init = async () => {
       try {
@@ -82,6 +107,8 @@ export function MyOrdersClient({ locale }: { locale: Locale }) {
         setAuthenticated(true);
       } catch {
         if (!mounted) return;
+        setCustomerSessionHint(false);
+        saveCsrfToken(undefined);
         setAuthenticated(false);
       } finally {
         if (mounted) setCheckingSession(false);
@@ -141,6 +168,7 @@ export function MyOrdersClient({ locale }: { locale: Locale }) {
         body: JSON.stringify({ email: email.trim(), code: otpCode.trim() }),
       });
       saveCsrfToken(res.csrf_token ?? res.csrfToken);
+      setCustomerSessionHint(true);
       await loadOrders();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -159,6 +187,7 @@ export function MyOrdersClient({ locale }: { locale: Locale }) {
     } catch {
       // Clear local UI state even if session already expired
     }
+    setCustomerSessionHint(false);
     saveCsrfToken(undefined);
     setAuthenticated(false);
     setOrders([]);

@@ -226,7 +226,7 @@ export function OrderTrackingClient({
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="card form-stack">
-        <div className="inline-row">
+        <div className="inline-row inline-row-top">
           <div className="field">
             <label htmlFor="track-order-id" className="field-label">
               {st.orderIdLabel}

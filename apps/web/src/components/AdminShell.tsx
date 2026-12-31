@@ -3,11 +3,10 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { apiFetch, ApiError, saveCsrfToken } from '@/lib/api';
+import { apiFetch, saveCsrfToken } from '@/lib/api';
 import {
   getAdminProfile,
   hasMinRole,
-  isAdminRole,
   saveAdminProfile,
   type AdminProfile,
   type AdminRole,
@@ -41,56 +40,15 @@ export function AdminShell({ requiredRole = 'viewer', children }: AdminShellProp
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    let active = true;
-    const verifySession = async () => {
-      const cached = getAdminProfile();
-      if (cached) {
-        if (active) {
-          setAdmin(cached);
-          setChecking(false);
-        }
-        return;
-      }
+    const cached = getAdminProfile();
+    if (cached) {
+      setAdmin(cached);
+      setChecking(false);
+      return;
+    }
 
-      // กรณีเปิดแท็บใหม่แต่ยังมี Cookie inblack_sid: ตรวจกับ /api/v1/auth/me (ถ้ามี)
-      try {
-        const me = await apiFetch<{
-          email?: string;
-          role?: string;
-          csrf_token?: string;
-          csrfToken?: string;
-          admin?: { email?: string; role?: string };
-        }>('/api/v1/auth/me');
-        const email = me.admin?.email ?? me.email;
-        const role = me.admin?.role ?? me.role;
-        const csrf = me.csrf_token ?? me.csrfToken;
-        if (csrf) saveCsrfToken(csrf);
-        if (email && isAdminRole(role)) {
-          const profile: AdminProfile = { email, role };
-          saveAdminProfile(profile);
-          if (active) {
-            setAdmin(profile);
-            setChecking(false);
-          }
-          return;
-        }
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          saveAdminProfile(null);
-          saveCsrfToken(undefined);
-        }
-      }
-
-      if (active) {
-        setChecking(false);
-        router.replace(`/admin/login?next=${encodeURIComponent(pathname)}`);
-      }
-    };
-
-    void verifySession();
-    return () => {
-      active = false;
-    };
+    setChecking(false);
+    router.replace(`/admin/login?next=${encodeURIComponent(pathname)}`);
   }, [pathname, router]);
 
   const handleLogout = async () => {

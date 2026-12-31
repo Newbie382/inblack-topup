@@ -309,6 +309,10 @@
   align-items: flex-end;
 }
 
+.inline-row-top {
+  align-items: flex-start;
+}
+
 .inline-row > .field {
   flex: 1 1 200px;
 }

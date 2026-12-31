@@ -39,18 +39,40 @@ export const INTERNAL_API_BASE =
 
 const CSRF_STORAGE_KEY = 'inblack_csrf_token';
 
+function readCookie(name: string): string {
+  if (typeof document === 'undefined') return '';
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return '';
+}
+
 export function saveCsrfToken(token: string | undefined): void {
   if (typeof window === 'undefined') return;
   if (token) {
+    window.localStorage.setItem(CSRF_STORAGE_KEY, token);
     window.sessionStorage.setItem(CSRF_STORAGE_KEY, token);
   } else {
+    window.localStorage.removeItem(CSRF_STORAGE_KEY);
     window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
   }
 }
 
 export function getCsrfToken(): string {
   if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(CSRF_STORAGE_KEY) || '';
+  return (
+    window.localStorage.getItem(CSRF_STORAGE_KEY) ||
+    window.sessionStorage.getItem(CSRF_STORAGE_KEY) ||
+    readCookie('inblack_csrf') ||
+    readCookie('csrf_token') ||
+    readCookie('XSRF-TOKEN') ||
+    ''
+  );
 }
 
 export async function apiFetch<T>(
@@ -60,7 +82,7 @@ export async function apiFetch<T>(
   const { csrf = false, headers: rawHeaders, ...rest } = options;
   const headers = new Headers(rawHeaders);
 
-  if (csrf) {
+  if (csrf && rest.credentials !== 'omit') {
     const token = getCsrfToken();
     if (token) headers.set('X-CSRF-Token', token);
   }

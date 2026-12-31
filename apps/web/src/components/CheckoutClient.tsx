@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch, ApiError, type Product } from '@/lib/api';
+import { apiFetch, ApiError, getCsrfToken, saveCsrfToken, type Product } from '@/lib/api';
 import { DICTIONARY, type Locale } from '@/lib/i18n';
 import {
   calculateOrderPrice,
@@ -143,7 +143,7 @@ export function CheckoutClient({
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSubmitError('');
 
@@ -160,22 +160,41 @@ export function CheckoutClient({
     }
 
     setSubmitting(true);
-    try {
-      const res = await apiFetch<CreateOrderResponse>('/api/v1/orders', {
+    const payload = JSON.stringify({
+      email: email.trim(),
+      game_uid: gameUid.trim(),
+      payment_method: paymentMethod,
+      ...(normalizedVoucher ? { voucher_code: normalizedVoucher } : {}),
+      items: cart.map((c) => ({ sku: c.sku, qty: c.qty })),
+    });
+
+    const submitOrder = (asGuest: boolean) =>
+      apiFetch<CreateOrderResponse>('/api/v1/orders', {
         method: 'POST',
-        csrf: true,
+        csrf: !asGuest,
+        credentials: asGuest ? 'omit' : 'include',
         headers: {
           'Content-Type': 'application/json',
           'Idempotency-Key': idempotencyKeyRef.current,
         },
-        body: JSON.stringify({
-          email: email.trim(),
-          game_uid: gameUid.trim(),
-          payment_method: paymentMethod,
-          ...(normalizedVoucher ? { voucher_code: normalizedVoucher } : {}),
-          items: cart.map((c) => ({ sku: c.sku, qty: c.qty })),
-        }),
+        body: payload,
       });
+
+    try {
+      const hasCsrf = Boolean(getCsrfToken());
+      let res: CreateOrderResponse;
+      try {
+        // หากไม่มี CSRF token (Guest หรือเปิดแท็บใหม่ที่มี session cookie ค้าง) ให้ยิงแบบไม่แนบ cookie
+        res = await submitOrder(!hasCsrf);
+      } catch (firstErr) {
+        // หาก CSRF token ที่เก็บไว้หมดอายุ/ไม่ตรงกับ session ปัจจุบัน ให้ล้างแล้วลองใหม่แบบ Guest ด้วย Idempotency-Key เดิม
+        if (firstErr instanceof ApiError && firstErr.status === 403 && hasCsrf) {
+          saveCsrfToken(undefined);
+          res = await submitOrder(true);
+        } else {
+          throw firstErr;
+        }
+      }
 
       if (res.payment_url && isSafeRedirectUrl(res.payment_url)) {
         window.location.assign(res.payment_url);
