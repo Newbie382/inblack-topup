@@ -63,14 +63,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Prepare .env and start stack
+      - name: Prepare .env with APP_ENV=test and start stack
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
-          docker compose up --build -d
-      - name: Wait for API readiness
+          touch .env
+          sed -i '/^APP_ENV=/d' .env
+          echo 'APP_ENV=test' >> .env
+          APP_ENV=test docker compose up --build -d
+      - name: Wait for API readiness (both replicas)
         run: |
           for i in $(seq 1 60); do
-            if curl -sf http://localhost/readyz > /dev/null; then
+            if curl -sf http://localhost/readyz > /dev/null && curl -sf http://localhost/readyz > /dev/null; then
               echo "Stack is ready."
               exit 0
             fi
@@ -79,6 +82,13 @@ jobs:
           docker compose ps
           docker compose logs --tail=120
           exit 1
+      - name: Verify APP_ENV=test inside services
+        run: |
+          for svc in api-1 api-2 worker mock-pay mock-game; do
+            val=$(docker compose exec -T "$svc" sh -c 'printf "%s" "$APP_ENV"')
+            echo "$svc APP_ENV=$val"
+            test "$val" = "test"
+          done
       - name: Install test dependencies
         working-directory: tests
         run: npm ci
@@ -105,14 +115,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Prepare .env and start stack
+      - name: Prepare .env with APP_ENV=test and start stack
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
-          docker compose up --build -d
+          touch .env
+          sed -i '/^APP_ENV=/d' .env
+          echo 'APP_ENV=test' >> .env
+          APP_ENV=test docker compose up --build -d
       - name: Wait for API and web readiness
         run: |
           for i in $(seq 1 60); do
-            if curl -sf http://localhost/readyz > /dev/null && curl -sf http://localhost/th > /dev/null; then
+            if curl -sf http://localhost/readyz > /dev/null && curl -sf http://localhost/readyz > /dev/null && curl -sf http://localhost/th > /dev/null; then
               echo "Full stack is ready."
               exit 0
             fi
@@ -121,6 +134,13 @@ jobs:
           docker compose ps
           docker compose logs --tail=120
           exit 1
+      - name: Verify APP_ENV=test inside services
+        run: |
+          for svc in api-1 api-2 worker mock-pay mock-game; do
+            val=$(docker compose exec -T "$svc" sh -c 'printf "%s" "$APP_ENV"')
+            echo "$svc APP_ENV=$val"
+            test "$val" = "test"
+          done
       - name: Install Playwright E2E dependencies and Chromium
         working-directory: tests/e2e
         run: |
@@ -145,10 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare .env and start stack
+      - name: Prepare .env and build all Docker images
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
-          touch .env
-          sed -i '/^APP_ENV=/d' .env
-          echo 'APP_ENV=test' >> .env
-          APP_ENV=test docker compose up --build -d
+          docker compose build
