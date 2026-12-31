@@ -19,6 +19,9 @@ playwright-report/
 test-results/
 blob-report/
 
+# Editor
+.vscode/
+
 # Logs & OS
 *.log
 .DS_Store

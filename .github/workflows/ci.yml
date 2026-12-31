@@ -1,0 +1,153 @@
+name: CI — InBlack Top-Up Platform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    name: 1. Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install & Lint Web
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run lint
+      - name: Install & Lint API (if configured)
+        run: |
+          if [ -f apps/api/package.json ] && node -e "const p=require('./apps/api/package.json'); process.exit(p.scripts && p.scripts.lint ? 0 : 1)"; then
+            cd apps/api && npm ci && npm run lint
+          fi
+
+  typecheck:
+    name: 2. Typecheck
+    needs: [lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install & Typecheck Web
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run typecheck
+      - name: Install & Typecheck API (if configured)
+        run: |
+          if [ -f apps/api/package.json ] && node -e "const p=require('./apps/api/package.json'); process.exit(p.scripts && p.scripts.typecheck ? 0 : 1)"; then
+            cd apps/api && npm ci && npm run typecheck
+          fi
+
+  unit:
+    name: 3. Unit Tests
+    needs: [typecheck]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run Unit Tests
+        run: |
+          if [ -f apps/api/package.json ] && node -e "const p=require('./apps/api/package.json'); process.exit(p.scripts && p.scripts['test:unit'] ? 0 : 1)"; then
+            cd apps/api && npm ci && npm run test:unit
+          elif [ -f package.json ] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:unit'] ? 0 : 1)"; then
+            npm ci && npm run test:unit
+          else
+            echo "Warning: configure test:unit script in package.json"
+            exit 1
+          fi
+
+  integration:
+    name: 4. Integration, Concurrency & Contract Tests
+    needs: [unit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Boot Infrastructure (PostgreSQL & Redis)
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+          docker compose up -d postgres redis
+          for i in $(seq 1 30); do
+            if docker compose ps --status running | grep -q postgres && docker compose ps --status running | grep -q redis; then
+              break
+            fi
+            sleep 2
+          done
+      - name: Run Integration / Concurrency / Contract Tests
+        run: |
+          if [ -f apps/api/package.json ]; then
+            cd apps/api && npm ci
+            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:integration'] ? 0 : 1)"; then npm run test:integration; fi
+            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:concurrency'] ? 0 : 1)"; then npm run test:concurrency; fi
+            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['test:contract'] ? 0 : 1)"; then npm run test:contract; fi
+          fi
+      - name: Teardown
+        if: always()
+        run: docker compose down -v
+
+  e2e:
+    name: 5. Playwright E2E
+    needs: [integration]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start Full Stack with docker compose
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+          docker compose up --build -d
+      - name: Wait for Ready Endpoints
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost/readyz > /dev/null && curl -sf http://localhost/th > /dev/null; then
+              echo "Stack is ready!"
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose ps
+          docker compose logs --tail=100
+          exit 1
+      - name: Install & Run Playwright E2E
+        working-directory: tests/e2e
+        env:
+          E2E_BASE_URL: http://localhost
+          E2E_FINANCE_EMAIL: ${{ vars.E2E_FINANCE_EMAIL || 'finance@inblack.local' }}
+          E2E_FINANCE_PASSWORD: ${{ vars.E2E_FINANCE_PASSWORD || 'Finance@1234' }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Dump Logs on Failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=150
+      - name: Teardown Stack
+        if: always()
+        run: docker compose down -v
+
+  build-image:
+    name: 6. Build Docker Images
+    needs: [e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build All Service Images
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
+          docker compose build
