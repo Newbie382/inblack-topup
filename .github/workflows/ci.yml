@@ -145,7 +145,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare .env and build all Docker images
+      - name: Prepare .env and start stack
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
-          docker compose build
+          touch .env
+          sed -i '/^APP_ENV=/d' .env
+          echo 'APP_ENV=test' >> .env
+          APP_ENV=test docker compose up --build -d
