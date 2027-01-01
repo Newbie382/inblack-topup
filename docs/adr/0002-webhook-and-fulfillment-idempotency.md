@@ -13,6 +13,7 @@
 1. ตรวจลายเซ็น `X-IBM-Signature` (`HMAC-SHA256`) บน **Raw Body Buffer** ก่อน Parse JSON และตรวจ Timestamp ห่างจากเวลาปัจจุบันไม่เกิน 300 วินาที
 2. ใช้ตาราง `processed_webhooks (event_id PRIMARY KEY)` ด้วยคำสั่ง `INSERT ... ON CONFLICT (event_id) DO NOTHING RETURNING event_id` ภายใน Transaction เดียวกับการเปลี่ยนสถานะออเดอร์ หาก `rowCount === 0` ให้ตอบ `200 OK` ทันทีโดยไม่ทำซ้ำ
 3. จัดการลำดับสลับ: หาก `payment.failed` มาถึงเมื่อสถานะไม่ใช่ `PENDING_PAYMENT` ให้เพิกเฉยไม่ย้อนสถานะ และหาก `payment.succeeded` มาหลัง `PAYMENT_FAILED` ให้เข้า `NEEDS_REVIEW`
+4. ตรวจสอบความตรงกันของยอดเงิน (`amount_satang`): หาก `payment.succeeded` ส่ง `amount_satang` ไม่ตรงกับ `orders.total_satang` (หน่วยสตางค์) ให้เปลี่ยนสถานะออเดอร์เป็น `NEEDS_REVIEW` ทันที หยุดการส่งงานเข้าคิว Fulfillment เพื่อไม่ให้เติมเกมผิดยอด และบันทึกประวัติลง `processed_webhooks` กับ `order_events` เพื่อให้ทีม Finance ตรวจสอบผ่านหน้า Reconciliation
 
 ### ฝั่ง Fulfillment Worker (`apps/worker`)
 1. **Deterministic Reference:** สร้างรหัสอ้างอิงตายตัวต่อออเดอร์/รายการ (`TOPUP-<order_id>` หรือ `TOPUP-<order_id>-<sku>`)

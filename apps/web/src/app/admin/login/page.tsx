@@ -26,7 +26,7 @@ function AdminLoginForm() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
@@ -70,7 +70,7 @@ function AdminLoginForm() {
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="card form-stack">
+      <form onSubmit={handleSubmit} autoComplete="off" className="card form-stack">
         <div className="field">
           <label htmlFor="admin-email" className="field-label">
             อีเมลผู้ดูแลระบบ
@@ -79,7 +79,7 @@ function AdminLoginForm() {
             id="admin-email"
             type="email"
             className="input"
-            autoComplete="username"
+            autoComplete="off"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -95,7 +95,7 @@ function AdminLoginForm() {
             id="admin-password"
             type="password"
             className="input"
-            autoComplete="current-password"
+            autoComplete="new-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

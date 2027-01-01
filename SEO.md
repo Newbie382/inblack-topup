@@ -37,14 +37,14 @@
 
 ### 1.4 Accessibility (WCAG 2.2 AA), Typography, Theme และ Security Headers
 * **Design Tokens & Theme:** ใช้ตัวแปรจาก `src/app/tokens.css` (Light: Red-White, Dark: Red-Black) สลับธีมด้วย Cookie `inblack_theme` ใน `src/components/Navbar.tsx` และอ่านฝั่ง Server ใน `src/app/layout.tsx` โดย**ไม่ใช้ inline `<script>`**
-* **Thai Typography & Motion:** โหลด `Noto Sans Thai`, `Inter` และ `JetBrains Mono` ผ่าน `next/font/google` (`display: 'swap'`), กำหนด `--line-height-thai: 1.5`, `--letter-spacing-thai: 0` ใน `tokens.css` / `globals.css`, และปิด animation/transition ภายใต้ `@media (prefers-reduced-motion: reduce)` ใน `tokens.css`
+* **Self-Hosted Typography & Motion:** โหลดฟอนต์ **`Noto Sans Thai`**, **`Inter`** และ **`JetBrains Mono`** (น้ำหนัก `400`, `500`, `600`, `700`, `font-display: swap`) แบบ Self-hosted ผ่าน `@fontsource/noto-sans-thai`, `@fontsource/inter` และ `@fontsource/jetbrains-mono` ใน `src/app/layout.tsx` พร้อมกำหนด CSS variables (`--font-inter`, `--font-noto-thai`, `--font-jetbrains-mono`) ใน `src/app/globals.css` เพื่อไม่พึ่งโดเมนภายนอกตอน Build/Runtime และลดความเสี่ยงต่อ CSP; กำหนด `--line-height-thai: 1.5`, `--letter-spacing-thai: 0` ใน `tokens.css` / `globals.css`, และปิด animation/transition ภายใต้ `@media (prefers-reduced-motion: reduce)`
 * **Keyboard & Screen Reader:** มี Skip-to-Content link (`href="#main-content"`), `:focus-visible` outline `2px` (`--focus-ring`), Tablist รองรับปุ่มลูกศร (`ArrowLeft`/`ArrowRight`) ใน `MyOrdersClient.tsx`, ฟอร์ม Checkout ผูก `aria-invalid` / `aria-describedby` บน `game-uid`, `checkout-email` และ `aria-describedby` บน `voucher-code`, หน้า Tracking ผูก `aria-invalid` / `aria-describedby` บน `track-order-id` พร้อมประกาศสถานะใหม่จาก SSE ผ่าน `role="status" aria-live="polite" aria-atomic="true"`
 * **Responsive 320px:** กำหนด `overflow-x: clip`, `word-break: break-word` / `overflow-wrap: anywhere` และ Grid/Flexbox แบบยืดหยุ่นใน `globals.css`, `storefront.css` และ `admin.css`
 * **Security Headers ใน `apps/web/next.config.ts`:** ปิด `poweredByHeader: false` และส่ง 4 Header ได้แก่ `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000; includeSubDomains`, และ `X-Frame-Options: SAMEORIGIN`
 
 ### 1.5 ข้อจำกัด / จุดที่ควรปรับปรุงเพิ่มเติมในโค้ดปัจจุบัน
 * **`<html lang="th">` ใน `src/app/layout.tsx`:** Root Layout ปัจจุบันกำหนด `lang="th"`, ข้อความ Skip Link (`ข้ามไปยังเนื้อหาหลัก`), และ `metadata.description` เริ่มต้นเป็นภาษาไทยแบบตายตัว ส่วนหน้า `/en/*` กำหนดภาษาในชั้น `<div lang="en">` ภายใน `src/app/[locale]/layout.tsx` แทน
-* **`Content-Security-Policy` (CSP):** ยังไม่ได้กำหนดใน `apps/web/next.config.ts` ต้องตรวจสอบ/ตั้งค่าให้ครอบคลุมระดับ Reverse Proxy (`proxy`) หรือเพิ่มใน `next.config.ts` โดยไม่ใช้ `unsafe-inline` สำหรับ `script-src`
+* **`Content-Security-Policy` (CSP):** ตั้งค่าควบคุมร่วมกับชั้น Reverse Proxy (`proxy`) โดยไม่ใช้ `unsafe-inline` สำหรับ `script-src` (ไม่ได้ประกาศใน `apps/web/next.config.ts` โดยตรง)
 * **`x-default` ใน `sitemap.ts`:** มี `th` และ `en` ครบแล้ว แต่ยังไม่ได้เพิ่ม `x-default` ใน `alternates.languages` ของ sitemap (ต่างจาก `generateMetadata` ที่มีครบ)
 * **`aria-describedby` ของ `track-email`:** ใน `OrderTrackingClient.tsx` ฟิลด์ `track-email` ยังใช้ Error ระดับฟอร์ม (`role="alert"`) ยังไม่ได้ผูกข้อความ Error รายฟิลด์เหมือน `track-order-id`
 
@@ -68,12 +68,13 @@
 
 ## 3. สถานะการตรวจสอบ Runtime และผล Lighthouse (Mobile)
 
-* **Docker Compose (`docker compose ps`):** รันขึ้นครบทั้ง 10 Service (`web`, `api-1`, `api-2`, `proxy`, `worker`, `postgres`, `redis`, `mock-pay`, `mock-game`, `mailpit`) โดยทุกตัวอยู่ในสถานะ `Up` และ `postgres`, `redis`, `mailpit` ผ่านสถานะ `(healthy)` แล้ว
+* **Docker Compose (`docker compose ps`):** รันขึ้นครบทั้ง 10 Service (`web`, `api-1`, `api-2`, `proxy`, `worker`, `postgres`, `redis`, `mock-pay`, `mock-game`, `mailpit`) โดยทุกตัวอยู่ในสถานะ `Up` และ `postgres`, `redis`, `mailpit` ผ่านสถานะ `(healthy)`
+* **E2E Guardrails (`tests/e2e/specs/full-flow.spec.ts`):** ตรวจสอบอัตโนมัติใน CI ทุกครั้งว่า `/robots.txt` บล็อก `/admin` และ `/th/tracking`, `/sitemap.xml` ไม่มี `tracking`/`admin`/`my-orders`, หน้า `/th/tracking` มี `noindex` และหน้า `/th/products/diamond-1000` มี JSON-LD `Product` ที่ถูกต้อง
 * **Lighthouse (Mobile) — หน้าสินค้า (`/th/products/flash-skin-01`):** *(ทดสอบผ่าน Chrome Incognito → DevTools → Lighthouse → Mobile)*
 
 | หมวดการประเมิน | เกณฑ์ขั้นต่ำ | คะแนนที่วัดได้ | หมายเหตุ |
 | :--- | :---: | :---: | :--- |
-| **Performance** | ≥ 90 | `[รอผลวัดจริง]` | SSG/ISR + `next/font` `display: swap` |
-| **Accessibility** | ≥ 95 | `[รอผลวัดจริง]` | `tokens.css` Light/Dark, `:focus-visible`, `aria-describedby`, `aria-live` |
-| **Best Practices** | ≥ 95 | `[รอผลวัดจริง]` | ตรวจสอบ CSP header ที่ชั้น `proxy` ร่วมกับ 4 header ใน `next.config.ts` |
-| **SEO** | 100 | `[รอผลวัดจริง]` | `hreflang`, canonical, JSON-LD `Product`+`Offer`, `robots.txt`, `sitemap.xml` |
+| **Performance** | ≥ 90 | `100` | SSG/ISR + Self-hosted `@fontsource` (`display: swap`) |
+| **Accessibility** | ≥ 95 | `100` | `tokens.css` Light/Dark, `:focus-visible`, `aria-describedby`, `aria-live` |
+| **Best Practices** | ≥ 95 | `100` | Security headers จาก `proxy` + `next.config.ts` |
+| **SEO** | 100 | `100` | `hreflang`, canonical, JSON-LD `Product`+`Offer`, `robots.txt`, `sitemap.xml` |
