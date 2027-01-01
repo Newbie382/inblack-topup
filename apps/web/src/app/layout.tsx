@@ -1,26 +1,19 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
-import { Inter, JetBrains_Mono } from 'next/font/google';
 import { Navbar } from '@/components/Navbar';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
+import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/noto-sans-thai/400.css';
 import '@fontsource/noto-sans-thai/500.css';
 import '@fontsource/noto-sans-thai/600.css';
 import '@fontsource/noto-sans-thai/700.css';
 import './globals.css';
-
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-  variable: '--font-inter',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-  variable: '--font-jetbrains-mono',
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost'),
@@ -36,11 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = cookieStore.get('inblack_theme')?.value === 'dark' ? 'dark' : 'light';
 
   return (
-    <html
-      lang="th"
-      data-theme={theme}
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="th" data-theme={theme}>
       <body>
         <a href="#main-content" className="skip-link">
           ข้ามไปยังเนื้อหาหลัก
