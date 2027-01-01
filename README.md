@@ -120,8 +120,8 @@ make test
 * Frontend Next.js 15 (TH/EN, SSG/ISR, JSON-LD, Dynamic OG Image, Self-hosted `@fontsource` fonts, Light/Dark mode, WCAG 2.2 AA, `robots.txt`, `sitemap.xml`, `noindex`)
 * ครบชุด Test Pyramid (Unit, Integration, Concurrency, Contract, E2E) และ GitHub Actions CI 6 ขั้นตอน
 
-* **รายละเอียด SEO/a11y ระดับย่อย (บันทึกไว้ใน `SEO.md` ข้อ 1.5):** Root `<html lang="th">` ใช้ `<div lang={locale}>` แยกภาษาในระดับ layout ย่อย, `sitemap.ts` มี `th`/`en` แต่ยังไม่ได้เพิ่ม `x-default` และฟิลด์ `track-email` ใช้ error ระดับฟอร์ม
+### สิ่งที่จำกัดขอบเขตไว้ / ยังไม่ได้ทำ
 * **หน้าแก้ไขโค้ดส่วนลดเดิมใน Admin Catalog:** รองรับการแก้ไขสินค้า (`name`, `price_satang`, `stock`, `is_active`) และการ **สร้างโค้ดส่วนลดใหม่** (`POST /api/v1/admin/vouchers`) แต่จงใจไม่เปิดฟอร์มแก้ไข/ลบโค้ดส่วนลดที่ใช้งานอยู่ เพื่อป้องกันการชน DB Constraint (`used_count <= max_total_uses`) และรักษาความถูกต้องของการตรวจสอบย้อนหลัง (หากต้องการเปลี่ยนเงื่อนไขให้สร้างโค้ดใหม่แทน)
 * **หน้าจัดการผู้ใช้ Admin (CRUD UI):** ทำการ Seed บัญชีครบทั้ง 4 Role และบังคับ RBAC ครบทุก Endpoint แล้ว แต่ยังไม่ได้สร้างหน้า UI สำหรับเพิ่ม/แก้ไขบัญชี Admin ผ่านเว็บ
-* **รายละเอียด SEO/a11y ระดับย่อย (บันทึกไว้ใน `SEO.md` ข้อ 1.5):** Root `<html lang="th">` ใช้ `<div lang={locale}>` แยกภาษาในระดับ layout ย่อย, `sitemap.ts` มี `th`/`en` แต่ยังไม่ได้เพิ่ม `x-default`, ฟิลด์ `track-email` ใช้ error ระดับฟอร์ม และผลคะแนน Lighthouse Mobile รอบสุดท้ายรอการบันทึกผลวัดจริง
+* **รายละเอียด SEO/a11y ระดับย่อย (บันทึกไว้ใน `SEO.md` ข้อ 1.5):** Root `<html lang="th">` ใช้ `<div lang={locale}>` แยกภาษาในระดับ layout ย่อย, `sitemap.ts` มี `th`/`en` แต่ยังไม่ได้เพิ่ม `x-default` และฟิลด์ `track-email` ใช้ error ระดับฟอร์ม
 * **ฟีเจอร์โบนัสที่ไม่ได้ทำ:** Mobile App (Flutter/SwiftUI/Jetpack Compose), OpenTelemetry + Jaeger (ใช้ JSON structured logs ที่มี `request_id` + Prometheus `/metrics` แทน) และ Live Demo Deployment
