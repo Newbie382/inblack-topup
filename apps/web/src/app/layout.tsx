@@ -1,15 +1,12 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
-import { Noto_Sans_Thai, Inter, JetBrains_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import { Navbar } from '@/components/Navbar';
+import '@fontsource/noto-sans-thai/400.css';
+import '@fontsource/noto-sans-thai/500.css';
+import '@fontsource/noto-sans-thai/600.css';
+import '@fontsource/noto-sans-thai/700.css';
 import './globals.css';
-
-const notoSansThai = Noto_Sans_Thai({
-  subsets: ['thai', 'latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-  variable: '--font-noto-thai',
-});
 
 const inter = Inter({
   subsets: ['latin'],
@@ -42,7 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html
       lang="th"
       data-theme={theme}
-      className={`${notoSansThai.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body>
         <a href="#main-content" className="skip-link">
